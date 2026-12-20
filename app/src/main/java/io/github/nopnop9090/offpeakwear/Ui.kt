@@ -50,6 +50,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -70,6 +71,7 @@ enum class Provider { DEEPSEEK, MINIMAX }
 
 class SettingsActions(
     val onPalette: (Palette) -> Unit,
+    val onLang: (AppLang) -> Unit,
     val onTz: (TzView) -> Unit,
     val onKeepScreenOn: (Boolean) -> Unit,
     val onCheckUpdate: () -> Unit,
@@ -89,6 +91,8 @@ fun OffPeakApp(prefs: SharedPreferences, window: Window) {
         )
     }
     var keepScreenOn by remember { mutableStateOf(prefs.getBoolean("keepScreenOn", true)) }
+    var langSetting by remember { mutableStateOf(AppLang.fromId(prefs.getString("lang", null))) }
+    val strings = remember(langSetting) { Strings(resolveLang(langSetting, Locale.getDefault().language)) }
     val palette = Palettes.byId(paletteId)
 
     LaunchedEffect(keepScreenOn) {
@@ -128,9 +132,9 @@ fun OffPeakApp(prefs: SharedPreferences, window: Window) {
                     UpdateState.UpToDate(BuildConfig.VERSION_NAME, rel.version)
                 }
             } catch (e: Updater.UpdateException) {
-                updateState = UpdateState.Error(e.message ?: "Update-Check fehlgeschlagen")
+                updateState = UpdateState.Error(e.kind, e.arg)
             } catch (e: Exception) {
-                updateState = UpdateState.Error("Update-Check fehlgeschlagen")
+                updateState = UpdateState.Error(UpdateErrorKind.CHECK_FAILED)
             }
         }
     }
@@ -144,9 +148,9 @@ fun OffPeakApp(prefs: SharedPreferences, window: Window) {
                 }
                 updateState = UpdateState.Ready(rel, file)
             } catch (e: Updater.UpdateException) {
-                updateState = UpdateState.Error(e.message ?: "Download fehlgeschlagen")
+                updateState = UpdateState.Error(e.kind, e.arg)
             } catch (e: Exception) {
-                updateState = UpdateState.Error("Download fehlgeschlagen")
+                updateState = UpdateState.Error(UpdateErrorKind.DOWNLOAD_FAILED)
             }
         }
     }
@@ -154,7 +158,7 @@ fun OffPeakApp(prefs: SharedPreferences, window: Window) {
     fun openInstaller(rel: ReleaseInfo, file: File) {
         when (val r = Updater.installApk(context, file)) {
             is Updater.InstallResult.NeedsPermission -> updateState = UpdateState.NeedsPermission(rel, file)
-            is Updater.InstallResult.Failed -> updateState = UpdateState.Error(r.message)
+            is Updater.InstallResult.Failed -> updateState = UpdateState.Error(r.kind, r.arg)
             Updater.InstallResult.Launched -> Unit
         }
     }
@@ -163,6 +167,10 @@ fun OffPeakApp(prefs: SharedPreferences, window: Window) {
         onPalette = { p ->
             paletteId = p.id
             prefs.edit().putString("palette", p.id).apply()
+        },
+        onLang = { l ->
+            langSetting = l
+            prefs.edit().putString("lang", l.id).apply()
         },
         onTz = { tz ->
             tzView = tz
@@ -185,11 +193,11 @@ fun OffPeakApp(prefs: SharedPreferences, window: Window) {
             beyondViewportPageCount = 1
         ) { page ->
             when (page) {
-                0 -> OverviewPage(now, tzView, palette)
-                1 -> ProviderPage(Provider.DEEPSEEK, now, tzView, palette)
-                2 -> ProviderPage(Provider.MINIMAX, now, tzView, palette)
-                3 -> WeekPage(now, tzView, palette)
-                else -> SettingsPage(now, tzView, palette, keepScreenOn, updateState, actions)
+                0 -> OverviewPage(now, tzView, palette, strings)
+                1 -> ProviderPage(Provider.DEEPSEEK, now, tzView, palette, strings)
+                2 -> ProviderPage(Provider.MINIMAX, now, tzView, palette, strings)
+                3 -> WeekPage(now, tzView, palette, strings)
+                else -> SettingsPage(now, tzView, palette, strings, langSetting, keepScreenOn, updateState, actions)
             }
         }
         PagerDots(
@@ -206,17 +214,17 @@ fun OffPeakApp(prefs: SharedPreferences, window: Window) {
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun OverviewPage(now: Instant, view: TzView, palette: Palette) {
+private fun OverviewPage(now: Instant, view: TzView, palette: Palette, s: Strings) {
     val zdt = now.atZone(view.zone())
     val timeText = "${pad2(zdt.hour)}:${pad2(zdt.minute)}"
-    val dsStatus = if (deepseekPeak(now)) "PEAK" to palette.peak else "OFF-PEAK" to palette.off
-    val mmStatus = if (minimaxOffPeak(now)) "OFF-PEAK" to palette.off else "STANDARD" to palette.std
+    val dsStatus = if (deepseekPeak(now)) s.tPeak to palette.peak else s.tOffPeak to palette.off
+    val mmStatus = if (minimaxOffPeak(now)) s.tOffPeak to palette.off else s.tStandard to palette.std
     val pattern = typicalPattern(now, view)
 
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "OFF-PEAK TRACKER",
+            text = s.title,
             color = palette.accent,
             fontSize = 8.5.sp,
             fontWeight = FontWeight.Bold,
@@ -238,7 +246,7 @@ private fun OverviewPage(now: Instant, view: TzView, palette: Palette) {
                     style = TNUM
                 )
                 Text(
-                    text = view.shortLabel(now),
+                    text = s.tzShortLabel(view, now),
                     color = palette.muted,
                     fontSize = 7.5.sp,
                     fontWeight = FontWeight.Medium,
@@ -270,7 +278,7 @@ private fun StatusLine(name: String, status: String, color: Color) {
 }
 
 @Composable
-private fun ProviderPage(provider: Provider, now: Instant, view: TzView, palette: Palette) {
+private fun ProviderPage(provider: Provider, now: Instant, view: TzView, palette: Palette, s: Strings) {
     val expensive: (Instant) -> Boolean = when (provider) {
         Provider.DEEPSEEK -> ::deepseekPeak
         Provider.MINIMAX -> ::minimaxStandard
@@ -281,14 +289,14 @@ private fun ProviderPage(provider: Provider, now: Instant, view: TzView, palette
     val targetNext: String
     when (provider) {
         Provider.DEEPSEEK -> if (isExpensive) {
-            statusText = "PEAK"; statusColor = palette.peak; targetNext = "OFF-PEAK"
+            statusText = s.tPeak; statusColor = palette.peak; targetNext = s.tOffPeak
         } else {
-            statusText = "OFF-PEAK"; statusColor = palette.off; targetNext = "PEAK"
+            statusText = s.tOffPeak; statusColor = palette.off; targetNext = s.tPeak
         }
         Provider.MINIMAX -> if (isExpensive) {
-            statusText = "STANDARD"; statusColor = palette.std; targetNext = "OFF-PEAK"
+            statusText = s.tStandard; statusColor = palette.std; targetNext = s.tOffPeak
         } else {
-            statusText = "OFF-PEAK"; statusColor = palette.off; targetNext = "STANDARD"
+            statusText = s.tOffPeak; statusColor = palette.off; targetNext = s.tStandard
         }
     }
 
@@ -298,10 +306,10 @@ private fun ProviderPage(provider: Provider, now: Instant, view: TzView, palette
     val flags = if (provider == Provider.DEEPSEEK) pattern.dsPeak else pattern.mmOff
     val holiday = if (provider == Provider.DEEPSEEK) holidayAt(now) else null
     val title = when (provider) {
-        Provider.DEEPSEEK -> if (holiday != null) "${holiday.cn} · FEIERTAG" else "DEEPSEEK FLASH"
-        Provider.MINIMAX -> "MINIMAX LLM"
+        Provider.DEEPSEEK -> if (holiday != null) s.holidayPageTitle(holiday) else s.deepseekTitle
+        Provider.MINIMAX -> s.minimaxTitle
     }
-    val nextEventText = if (sw != null) "→ $targetNext ab ${fmtViewEvent(sw.at, view)}" else "—"
+    val nextEventText = if (sw != null) s.fmtNextSwitch(targetNext, sw.at, view) else "—"
 
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(8.dp))
@@ -336,7 +344,7 @@ private fun ProviderPage(provider: Provider, now: Instant, view: TzView, palette
                     style = TNUM
                 )
                 Text(
-                    text = view.shortLabel(now),
+                    text = s.tzShortLabel(view, now),
                     color = palette.muted,
                     fontSize = 8.sp,
                     fontWeight = FontWeight.Medium,
@@ -356,7 +364,7 @@ private fun ProviderPage(provider: Provider, now: Instant, view: TzView, palette
 }
 
 @Composable
-private fun WeekPage(now: Instant, view: TzView, palette: Palette) {
+private fun WeekPage(now: Instant, view: TzView, palette: Palette, s: Strings) {
     var provider by remember { mutableStateOf(Provider.DEEPSEEK) }
     val zone = view.zone()
     val today = now.atZone(zone).toLocalDate()
@@ -371,9 +379,9 @@ private fun WeekPage(now: Instant, view: TzView, palette: Palette) {
             ProviderChip("MiniMax", provider == Provider.MINIMAX, palette) { provider = Provider.MINIMAX }
         }
         Spacer(Modifier.height(5.dp))
-        Column(Modifier.width(158.dp)) {
+        Column(Modifier.width(186.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.width(34.dp))
+                Spacer(Modifier.width(46.dp))
                 Canvas(Modifier.weight(1f).height(9.dp)) {
                     val style = TextStyle(color = palette.muted, fontSize = 7.sp, fontWeight = FontWeight.Medium)
                     listOf(0 to "00", 6 to "06", 12 to "12", 18 to "18").forEach { (h, label) ->
@@ -394,7 +402,7 @@ private fun WeekPage(now: Instant, view: TzView, palette: Palette) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "${weekdayShort(date)} ${pad2(date.dayOfMonth)}.${pad2(date.monthValue)}.",
+                        text = "${s.weekdayShort(date)} ${pad2(date.dayOfMonth)}.${pad2(date.monthValue)}.",
                         color = when {
                             d == 0 -> palette.accent
                             rowHoliday -> palette.hol
@@ -403,7 +411,7 @@ private fun WeekPage(now: Instant, view: TzView, palette: Palette) {
                         fontSize = 7.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
-                        modifier = Modifier.width(34.dp)
+                        modifier = Modifier.width(46.dp)
                     )
                     Canvas(Modifier.weight(1f).height(11.dp)) {
                         val cw = size.width / 24f
@@ -456,6 +464,8 @@ private fun SettingsPage(
     now: Instant,
     view: TzView,
     palette: Palette,
+    s: Strings,
+    langSetting: AppLang,
     keepScreenOn: Boolean,
     updateState: UpdateState,
     actions: SettingsActions
@@ -468,7 +478,7 @@ private fun SettingsPage(
             .padding(start = 28.dp, end = 28.dp, top = 42.dp, bottom = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        SectionTitle("Farbschema", palette)
+        SectionTitle(s.sectionScheme, palette)
         Spacer(Modifier.height(4.dp))
         Palettes.all.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
@@ -480,11 +490,22 @@ private fun SettingsPage(
             Spacer(Modifier.height(4.dp))
         }
 
-        Spacer(Modifier.height(4.dp))
-        SectionTitle("Zeitzone", palette)
+        Spacer(Modifier.height(6.dp))
+        SectionTitle(s.sectionLanguage, palette)
         Spacer(Modifier.height(4.dp))
         Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            SelectChip("Lokal", view == TzView.LOCAL, palette) { actions.onTz(TzView.LOCAL) }
+            SelectChip(s.langAuto, langSetting == AppLang.SYSTEM, palette, padH = 9.dp) { actions.onLang(AppLang.SYSTEM) }
+            Spacer(Modifier.width(5.dp))
+            SelectChip(s.langGerman, langSetting == AppLang.DE, palette, padH = 9.dp) { actions.onLang(AppLang.DE) }
+            Spacer(Modifier.width(5.dp))
+            SelectChip(s.langEnglish, langSetting == AppLang.EN, palette, padH = 9.dp) { actions.onLang(AppLang.EN) }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        SectionTitle(s.sectionTimezone, palette)
+        Spacer(Modifier.height(4.dp))
+        Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            SelectChip(s.tzLabel(TzView.LOCAL), view == TzView.LOCAL, palette) { actions.onTz(TzView.LOCAL) }
             Spacer(Modifier.width(5.dp))
             SelectChip("PST", view == TzView.PST, palette) { actions.onTz(TzView.PST) }
         }
@@ -496,30 +517,30 @@ private fun SettingsPage(
         }
 
         Spacer(Modifier.height(10.dp))
-        SectionTitle("Anzeige", palette)
+        SectionTitle(s.sectionDisplay, palette)
         Spacer(Modifier.height(4.dp))
-        SelectChip("Display an halten", keepScreenOn, palette) { actions.onKeepScreenOn(!keepScreenOn) }
+        SelectChip(s.keepScreenOn, keepScreenOn, palette) { actions.onKeepScreenOn(!keepScreenOn) }
 
         Spacer(Modifier.height(10.dp))
-        SectionTitle("Update", palette)
+        SectionTitle(s.sectionUpdate, palette)
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "Version ${BuildConfig.VERSION_NAME} · ${BuildConfig.UPDATE_REPO}",
+            text = s.versionLine(BuildConfig.VERSION_NAME, BuildConfig.UPDATE_REPO),
             color = palette.muted,
             fontSize = 7.5.sp,
             maxLines = 1,
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(4.dp))
-        UpdateSection(updateState, palette, actions)
+        UpdateSection(updateState, palette, actions, s)
 
         Spacer(Modifier.height(10.dp))
-        SectionTitle("Nächste Feiertage (CN)", palette)
+        SectionTitle(s.sectionHolidays, palette)
         Spacer(Modifier.height(3.dp))
         val today = beijingDate(now)
         val upcoming = CN_HOLIDAYS.filter { !it.to.isBefore(today) }.take(3)
         if (upcoming.isEmpty()) {
-            Text("Keine Feiertage in der Liste ab heute.", color = palette.muted, fontSize = 8.sp)
+            Text(s.noHolidays, color = palette.muted, fontSize = 8.sp)
         } else {
             upcoming.forEach { h ->
                 Row(
@@ -528,13 +549,13 @@ private fun SettingsPage(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "${h.cn} · ${fmtHolidayRange(h)}",
+                        text = "${s.holidayName(h)} · ${s.fmtHolidayRange(h)}",
                         color = palette.text,
                         fontSize = 8.sp,
                         maxLines = 1
                     )
                     Text(
-                        text = holidayRelativeLabel(h, today),
+                        text = s.holidayRelativeLabel(h, today),
                         color = palette.hol,
                         fontSize = 8.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -547,8 +568,7 @@ private fun SettingsPage(
 
         Spacer(Modifier.height(12.dp))
         Text(
-            text = "DeepSeek Flash: Peak Mo–Fr 01–04 & 06–10 UTC, nicht an chinesischen Feiertagen. " +
-                "MiniMax LLM: Off-Peak täglich 15–01 UTC.",
+            text = s.footer,
             color = palette.muted,
             fontSize = 7.5.sp,
             textAlign = TextAlign.Center,
@@ -772,7 +792,7 @@ private fun ThemeChip(p: Palette, selected: Boolean, current: Palette, onClick: 
 }
 
 @Composable
-private fun SelectChip(text: String, selected: Boolean, palette: Palette, onClick: () -> Unit) {
+private fun SelectChip(text: String, selected: Boolean, palette: Palette, padH: Dp = 11.dp, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
     Box(
         modifier = Modifier
@@ -780,7 +800,7 @@ private fun SelectChip(text: String, selected: Boolean, palette: Palette, onClic
             .background(if (selected) palette.panel else Color.Transparent)
             .border(1.dp, if (selected) palette.accent else palette.border, shape)
             .clickable { onClick() }
-            .padding(horizontal = 11.dp, vertical = 6.dp),
+            .padding(horizontal = padH, vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -854,64 +874,55 @@ private fun ProgressBar(progress: Float?, palette: Palette) {
 }
 
 @Composable
-private fun UpdateSection(state: UpdateState, palette: Palette, actions: SettingsActions) {
+private fun UpdateSection(state: UpdateState, palette: Palette, actions: SettingsActions, s: Strings) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         when (state) {
             is UpdateState.Idle -> {
                 Text(
-                    text = "Update-Check über GitHub Releases",
+                    text = s.updateViaGithub,
                     color = palette.muted,
                     fontSize = 8.sp,
                     textAlign = TextAlign.Center
                 )
                 Spacer(Modifier.height(5.dp))
-                PillButton("Nach Update suchen", palette) { actions.onCheckUpdate() }
+                PillButton(s.checkForUpdate, palette) { actions.onCheckUpdate() }
             }
             is UpdateState.Checking -> {
                 Text(
-                    text = "Suche nach Updates …",
+                    text = s.checkingUpdates,
                     color = palette.accent,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.SemiBold
                 )
                 Spacer(Modifier.height(5.dp))
-                PillButton("Prüfe …", palette, enabled = false) {}
+                PillButton(s.checkingShort, palette, enabled = false) {}
             }
             is UpdateState.UpToDate -> {
                 Text(
-                    text = "Alles aktuell · v${state.current}",
+                    text = s.upToDate(state.current),
                     color = palette.off,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center
                 )
                 Spacer(Modifier.height(5.dp))
-                PillButton("Erneut prüfen", palette, filled = false) { actions.onCheckUpdate() }
+                PillButton(s.checkAgain, palette, filled = false) { actions.onCheckUpdate() }
             }
             is UpdateState.Available -> {
-                val mb = if (state.release.size > 0) {
-                    " · ${"%.1f".format(Locale.GERMANY, state.release.size / 1048576.0)} MB"
-                } else {
-                    ""
-                }
                 Text(
-                    text = "Update ${state.release.tag} verfügbar$mb",
+                    text = s.updateAvailable(state.release.tag, state.release.size),
                     color = palette.accent,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center
                 )
                 Spacer(Modifier.height(5.dp))
-                PillButton("Laden & installieren", palette) { actions.onDownloadUpdate(state.release) }
+                PillButton(s.downloadInstall, palette) { actions.onDownloadUpdate(state.release) }
             }
             is UpdateState.Downloading -> {
                 val pct = state.progress
                 Text(
-                    text = if (pct != null) {
-                        "Lade ${state.release.tag} … ${(pct * 100).toInt()} %"
-                    } else {
-                        "Lade ${state.release.tag} …"
-                    },
+                    text = s.downloading(state.release.tag, pct),
                     color = palette.accent,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.SemiBold
@@ -919,32 +930,32 @@ private fun UpdateSection(state: UpdateState, palette: Palette, actions: Setting
                 Spacer(Modifier.height(5.dp))
                 ProgressBar(pct, palette)
                 Spacer(Modifier.height(5.dp))
-                PillButton("Lade …", palette, enabled = false) {}
+                PillButton(s.downloadingShort, palette, enabled = false) {}
             }
             is UpdateState.Ready -> {
                 Text(
-                    text = "${state.release.tag} geladen",
+                    text = s.loaded(state.release.tag),
                     color = palette.off,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(Modifier.height(5.dp))
-                PillButton("Installer öffnen", palette) { actions.onOpenInstaller(state.release, state.file) }
+                PillButton(s.openInstaller, palette) { actions.onOpenInstaller(state.release, state.file) }
             }
             is UpdateState.NeedsPermission -> {
                 Text(
-                    text = "Unbekannte Quellen erlauben – dann erneut tippen",
+                    text = s.needPermission,
                     color = palette.hol,
                     fontSize = 8.sp,
                     textAlign = TextAlign.Center,
                     lineHeight = 11.sp
                 )
                 Spacer(Modifier.height(5.dp))
-                PillButton("Erneut installieren", palette) { actions.onOpenInstaller(state.release, state.file) }
+                PillButton(s.retryInstall, palette) { actions.onOpenInstaller(state.release, state.file) }
             }
             is UpdateState.Error -> {
                 Text(
-                    text = state.message,
+                    text = s.errorText(state.kind, state.arg),
                     color = palette.peak,
                     fontSize = 8.5.sp,
                     fontWeight = FontWeight.Medium,
@@ -952,7 +963,7 @@ private fun UpdateSection(state: UpdateState, palette: Palette, actions: Setting
                     lineHeight = 11.sp
                 )
                 Spacer(Modifier.height(5.dp))
-                PillButton("Erneut prüfen", palette) { actions.onCheckUpdate() }
+                PillButton(s.checkAgain, palette) { actions.onCheckUpdate() }
             }
         }
     }

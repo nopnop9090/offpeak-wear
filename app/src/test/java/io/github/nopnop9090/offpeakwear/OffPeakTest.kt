@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
+import java.time.LocalDate
 
 class OffPeakTest {
 
@@ -158,22 +159,102 @@ class OffPeakTest {
     }
 
     @Test
-    fun formattingHelpers() {
+    fun formattingHelpersGerman() {
+        val s = Strings(Lang.DE)
         assertEquals("00:00:00", fmtCountdown(0))
         assertEquals("01:02:03", fmtCountdown(3723))
         assertEquals("2d 03:04:05", fmtCountdown(2 * 86400 + 3 * 3600 + 4 * 60 + 5))
         assertEquals("00:00:00", fmtCountdown(-5))
 
         val t = utc("2027-01-04T01:00:00Z") // Monday
-        assertEquals("Mo 01:00 UTC", fmtViewEvent(t, TzView.UTC))
-        assertEquals("Mo 09:00 UTC+8", fmtViewEvent(t, TzView.BEIJING))
-        assertEquals("So 17:00 PST", fmtViewEvent(t, TzView.PST))
+        assertEquals("Mo 01:00 UTC", s.fmtEvent(t, TzView.UTC))
+        assertEquals("Mo 09:00 UTC+8", s.fmtEvent(t, TzView.BEIJING))
+        assertEquals("So 17:00 PST", s.fmtEvent(t, TzView.PST))
+        assertEquals("Mo", s.weekdayShort(LocalDate.of(2027, 1, 4)))
+        assertEquals("→ PEAK ab Mo 01:00 UTC", s.fmtNextSwitch("PEAK", t, TzView.UTC))
 
         val newYear = CN_HOLIDAYS.first { it.from.toString() == "2027-01-01" }
-        assertEquals("1.–3. Jan 2027", fmtHolidayRange(newYear))
-        assertEquals("in 12 Tagen", holidayRelativeLabel(newYear, java.time.LocalDate.of(2026, 12, 20)))
-        assertEquals("läuft gerade", holidayRelativeLabel(newYear, java.time.LocalDate.of(2027, 1, 2)))
-        assertEquals("morgen", holidayRelativeLabel(newYear, java.time.LocalDate.of(2026, 12, 31)))
+        assertEquals("1.–3. Jan 2027", s.fmtHolidayRange(newYear))
+        assertEquals("in 12 Tagen", s.holidayRelativeLabel(newYear, LocalDate.of(2026, 12, 20)))
+        assertEquals("läuft gerade", s.holidayRelativeLabel(newYear, LocalDate.of(2027, 1, 2)))
+        assertEquals("morgen", s.holidayRelativeLabel(newYear, LocalDate.of(2026, 12, 31)))
+        assertEquals("元旦 · FEIERTAG", s.holidayPageTitle(newYear))
+        assertEquals("元旦", s.holidayName(newYear))
+        val spring = CN_HOLIDAYS.first { it.from.toString() == "2027-02-05" }
+        assertEquals("5.–13. Feb 2027", s.fmtHolidayRange(spring))
+    }
+
+    @Test
+    fun formattingHelpersEnglish() {
+        val s = Strings(Lang.EN)
+        val t = utc("2027-01-04T01:00:00Z") // Monday
+        assertEquals("Mon 01:00 UTC", s.fmtEvent(t, TzView.UTC))
+        assertEquals("Mon 09:00 UTC+8", s.fmtEvent(t, TzView.BEIJING))
+        assertEquals("Sun 17:00 PST", s.fmtEvent(t, TzView.PST))
+        assertEquals("Mon", s.weekdayShort(LocalDate.of(2027, 1, 4)))
+        assertEquals("→ PEAK from Mon 01:00 UTC", s.fmtNextSwitch("PEAK", t, TzView.UTC))
+        assertEquals("PEAK", s.tPeak)
+        assertEquals("OFF-PEAK", s.tOffPeak)
+        assertEquals("STANDARD", s.tStandard)
+
+        val newYear = CN_HOLIDAYS.first { it.from.toString() == "2027-01-01" }
+        assertEquals("Jan 1–3, 2027", s.fmtHolidayRange(newYear))
+        assertEquals("in 12 days", s.holidayRelativeLabel(newYear, LocalDate.of(2026, 12, 20)))
+        assertEquals("ongoing", s.holidayRelativeLabel(newYear, LocalDate.of(2027, 1, 2)))
+        assertEquals("tomorrow", s.holidayRelativeLabel(newYear, LocalDate.of(2026, 12, 31)))
+        assertEquals("元旦 · HOLIDAY", s.holidayPageTitle(newYear))
+        assertEquals("New Year", s.holidayName(newYear))
+        val spring = CN_HOLIDAYS.first { it.from.toString() == "2027-02-05" }
+        assertEquals("Feb 5–13, 2027", s.fmtHolidayRange(spring))
+    }
+
+    @Test
+    fun languageResolution() {
+        assertEquals(Lang.DE, resolveLang(AppLang.SYSTEM, "de"))
+        assertEquals(Lang.DE, resolveLang(AppLang.SYSTEM, "de-AT"))
+        assertEquals(Lang.DE, resolveLang(AppLang.SYSTEM, "DE"))
+        assertEquals(Lang.EN, resolveLang(AppLang.SYSTEM, "en-US"))
+        assertEquals(Lang.EN, resolveLang(AppLang.SYSTEM, "fr"))
+        assertEquals(Lang.EN, resolveLang(AppLang.SYSTEM, ""))
+        assertEquals(Lang.DE, resolveLang(AppLang.DE, "en-US"))
+        assertEquals(Lang.EN, resolveLang(AppLang.EN, "de-DE"))
+
+        assertEquals(AppLang.SYSTEM, AppLang.fromId(null))
+        assertEquals(AppLang.SYSTEM, AppLang.fromId("system"))
+        assertEquals(AppLang.DE, AppLang.fromId("de"))
+        assertEquals(AppLang.EN, AppLang.fromId("en"))
+        assertEquals(AppLang.SYSTEM, AppLang.fromId("nonsense"))
+    }
+
+    @Test
+    fun localizedUpdateAndErrorStrings() {
+        val de = Strings(Lang.DE)
+        val en = Strings(Lang.EN)
+
+        assertEquals("Update v1.1.0 verfügbar · 1,5 MB", de.updateAvailable("v1.1.0", 1_553_651))
+        assertEquals("Update v1.1.0 available · 1.5 MB", en.updateAvailable("v1.1.0", 1_553_651))
+        assertEquals("Update v1.1.0 verfügbar", de.updateAvailable("v1.1.0", 0))
+        assertEquals("Alles aktuell · v1.1.0", de.upToDate("1.1.0"))
+        assertEquals("Up to date · v1.1.0", en.upToDate("1.1.0"))
+        assertEquals("Lade v1.1.0 … 42 %", de.downloading("v1.1.0", 0.42f))
+        assertEquals("Downloading v1.1.0 … 42 %", en.downloading("v1.1.0", 0.42f))
+        assertEquals("Lade v1.1.0 …", de.downloading("v1.1.0", null))
+        assertEquals("v1.1.0 geladen", de.loaded("v1.1.0"))
+        assertEquals("v1.1.0 downloaded", en.loaded("v1.1.0"))
+        assertEquals("Local", en.tzLabel(TzView.LOCAL))
+        assertEquals("Lokal", de.tzLabel(TzView.LOCAL))
+
+        assertEquals("Noch kein Release veröffentlicht", de.errorText(UpdateErrorKind.NO_RELEASE, null))
+        assertEquals("No release published yet", en.errorText(UpdateErrorKind.NO_RELEASE, null))
+        assertEquals("GitHub antwortet mit Fehler 500", de.errorText(UpdateErrorKind.HTTP_ERROR, "500"))
+        assertEquals("GitHub returned error 500", en.errorText(UpdateErrorKind.HTTP_ERROR, "500"))
+        assertEquals("Netzwerkfehler: SocketException", de.errorText(UpdateErrorKind.NET_OTHER, "SocketException"))
+        assertEquals("Network error: SocketException", en.errorText(UpdateErrorKind.NET_OTHER, "SocketException"))
+        assertEquals("Download abgebrochen (IOException)", de.errorText(UpdateErrorKind.DOWNLOAD_ABORTED, "IOException"))
+        for (k in UpdateErrorKind.entries) {
+            assertTrue(de.errorText(k, "x").isNotBlank())
+            assertTrue(en.errorText(k, "x").isNotBlank())
+        }
     }
 
     @Test

@@ -2,7 +2,9 @@
 
 <a href="https://notbyhumans.fyi"><picture><source media="(prefers-color-scheme: dark)" srcset="https://notbyhumans.fyi/badges/developed-paper.svg"><source media="(prefers-color-scheme: light)" srcset="https://notbyhumans.fyi/badges/developed-ink.svg"><img src="https://notbyhumans.fyi/badges/developed-ink.svg" width="165" height="54" alt="Developed by AI, not by humans"></picture></a>
 
-Kleine Wear-OS-App für runde Smartwatches (entwickelt und getestet auf der Galaxy Watch 8 Classic, Wear OS 6 / API 36), die auf einen Blick zeigt, wann **DeepSeek Flash** und **MiniMax LLM** im Off-Peak-Fenster laufen – mit Sideload-Installation und manuellem In-App-Update.
+**Deutsch** · [English](README.en.md)
+
+Kleine Wear-OS-App für runde Smartwatches (entwickelt und getestet auf der Galaxy Watch 8 Classic, Wear OS 6 / API 36), die auf einen Blick zeigt, wann **DeepSeek Flash** und **MiniMax LLM** im Off-Peak-Fenster laufen – auf Deutsch oder Englisch, mit Sideload-Installation und manuellem In-App-Update.
 
 ## Screenshots
 
@@ -28,7 +30,7 @@ Anderes Farbschema und Zeitzone (Sunset · UTC): ![Übersicht Sunset/UTC](docs/s
    ```bash
    adb shell appops set io.github.nopnop9090.offpeakwear REQUEST_INSTALL_PACKAGES allow
    ```
-5. **Starten:** App-Menü der Uhr → **Off-Peak Tracker** (oder `adb shell am start -n io.github.nopnop9090.offpeakwear/.MainActivity`). Mit Wischgesten nach links/rechts durch die Seiten wechseln; Farbschema, Zeitzone und Update-Check liegen auf der fünften Seite.
+5. **Starten:** App-Menü der Uhr → **Off-Peak Tracker** (oder `adb shell am start -n io.github.nopnop9090.offpeakwear/.MainActivity`). Mit Wischgesten nach links/rechts durch die Seiten wechseln; Farbschema, Sprache, Zeitzone und Update-Check liegen auf der fünften Seite.
 
 ## Features
 
@@ -37,11 +39,12 @@ Anderes Farbschema und Zeitzone (Sunset · UTC): ![Übersicht Sunset/UTC](docs/s
   2. **DeepSeek Flash** – 24 h-Ring (Peak rot, Off-Peak grün), großer Status, Countdown bis zum nächsten Wechsel und Ziel-Status mit Uhrzeit; an chinesischen Feiertagen wechselt der Titel auf „Feiertag".
   3. **MiniMax LLM** – 24 h-Ring (Off-Peak grün, Standard amber), Status + Countdown.
   4. **Woche** – rollende 7 Tage × 24 h als Balkenraster, Umschalter DeepSeek/MiniMax, aktueller Tag und aktuelle Stunde markiert, Feiertage gold umrandet.
-  5. **Einstellungen** – Farbschema, Zeitzone, „Display an halten", manueller Update-Check, nächste Feiertage, Datenhinweis.
+  5. **Einstellungen** – Farbschema, Sprache, Zeitzone, „Display an halten", manueller Update-Check, nächste Feiertage, Datenhinweis.
+- **Zweisprachig (Deutsch/Englisch)**: In den Einstellungen unter **Sprache** wählbar: **Auto** folgt der Systemsprache der Uhr (Deutsch, wenn die Gerätesprache mit „de" beginnt, sonst Englisch), oder fest **Deutsch** / **English**. Gilt für alle Seiten, Status- und Feiertagstexte sowie Update- und Fehlermeldungen; die Auswahl bleibt gespeichert.
 - **4 Farbschemata**: Nachtblau, Ozean, Smaragd, Sunset (sofort umschaltbar, wird gespeichert).
 - **4 Zeitzonen-Ansichten**: Lokal (mit Kürzel wie MEZ/MESZ), PST (UTC−8), Beijing (UTC+8), UTC.
 - **Manueller Update-Check**: prüft die neueste GitHub-Release, lädt das APK auf die Uhr und übergibt es an den System-Installer.
-- Einstellungen (Farbschema, Zeitzone, Display) bleiben lokal auf der Uhr gespeichert (SharedPreferences).
+- Einstellungen (Farbschema, Sprache, Zeitzone, Display) bleiben lokal auf der Uhr gespeichert (SharedPreferences).
 - Keine Tracker, keine Analytics, kein Konto. Netzwerk wird ausschließlich beim Update-Check/Download verwendet.
 
 ## Zeiten & Daten
@@ -109,7 +112,7 @@ Die App erscheint danach im App-Menü der Uhr als **Off-Peak Tracker**.
 Voraussetzungen: JDK 17+ (getestet mit JDK 21), Android SDK Platform 34 + Build-Tools 34.0.0, `ANDROID_HOME` gesetzt oder `local.properties` mit `sdk.dir=…`. Der Gradle-Wrapper lädt Gradle 8.11.1 selbst.
 
 ```bash
-./gradlew testReleaseUnitTest      # Logik-Tests (Fenster, Feiertage, Zeitzonen, Countdown, Versionen)
+./gradlew testReleaseUnitTest      # Logik-Tests (Fenster, Feiertage, Zeitzonen, Countdown, Versionen, Sprache/Übersetzungen)
 ./gradlew assembleRelease          # signiertes Release-APK -> app/build/outputs/apk/release/app-release.apk
 ```
 
@@ -144,7 +147,8 @@ keytool -genkeypair -v -keystore keystore/offpeak-release.jks -storetype PKCS12 
 ```
 app/src/main/java/io/github/nopnop9090/offpeakwear/
   MainActivity.kt   ComponentActivity + SharedPreferences
-  OffPeak.kt        Zeitlogik: Fenster, Feiertage, Zeitzonen, Countdown, Formatierung
+  OffPeak.kt        Zeitlogik: Fenster, Feiertage, Zeitzonen, Countdown
+  Strings.kt        Übersetzungen DE/EN, Sprachauflösung (Auto/Deutsch/English)
   Theme.kt          Farbschemata (Palette/Palettes)
   Ui.kt             Compose-UI: Pager, Ringe, Wochenraster, Einstellungen, Update-Flow
   Updater.kt        GitHub-Release-Check, APK-Download, Installer-Übergabe

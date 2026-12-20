@@ -37,7 +37,31 @@ sealed interface UpdateState {
     data class Downloading(val release: ReleaseInfo, val progress: Float?) : UpdateState
     data class Ready(val release: ReleaseInfo, val file: File) : UpdateState
     data class NeedsPermission(val release: ReleaseInfo, val file: File) : UpdateState
-    data class Error(val message: String) : UpdateState
+    data class Error(val kind: UpdateErrorKind, val arg: String? = null) : UpdateState
+}
+
+/** Language-independent error code; the UI renders localized text via [Strings.errorText]. */
+enum class UpdateErrorKind {
+    NO_RELEASE,
+    RATE_LIMIT,
+    HTTP_ERROR,
+    UNEXPECTED_RESPONSE,
+    NO_APK,
+    NET_DNS,
+    NET_TIMEOUT,
+    NET_CONNECT,
+    NET_OTHER,
+    DOWNLOAD_HTTP,
+    DOWNLOAD_ABORTED,
+    INVALID_APK,
+    FILE_MISSING,
+    SETTINGS_MISSING,
+    SETTINGS_FORBIDDEN,
+    URI_FAILED,
+    NO_INSTALLER,
+    INSTALL_FORBIDDEN,
+    CHECK_FAILED,
+    DOWNLOAD_FAILED
 }
 
 /** "v1.2.3" -> "1.2.3" */
@@ -73,12 +97,12 @@ fun isNewerVersion(remote: String, current: String): Boolean {
 }
 
 object Updater {
-    class UpdateException(message: String) : Exception(message)
+    class UpdateException(val kind: UpdateErrorKind, val arg: String? = null) : Exception(kind.name)
 
     sealed interface InstallResult {
         data object Launched : InstallResult
         data object NeedsPermission : InstallResult
-        data class Failed(val message: String) : InstallResult
+        data class Failed(val kind: UpdateErrorKind, val arg: String? = null) : InstallResult
     }
 
     private const val USER_AGENT = "OffPeakWear-Updater"
@@ -103,18 +127,18 @@ object Updater {
         val conn = try {
             openConnection(url, "application/vnd.github+json")
         } catch (e: IOException) {
-            throw UpdateException(networkMessage(e))
+            throw networkException(e)
         }
         conn.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
         try {
             val code = try {
                 conn.responseCode
             } catch (e: IOException) {
-                throw UpdateException(networkMessage(e))
+                throw networkException(e)
             }
-            if (code == 404) throw UpdateException("Noch kein Release veröffentlicht")
-            if (code == 403 || code == 429) throw UpdateException("GitHub-Limit erreicht – später erneut versuchen")
-            if (code !in 200..299) throw UpdateException("GitHub antwortet mit Fehler $code")
+            if (code == 404) throw UpdateException(UpdateErrorKind.NO_RELEASE)
+            if (code == 403 || code == 429) throw UpdateException(UpdateErrorKind.RATE_LIMIT)
+            if (code !in 200..299) throw UpdateException(UpdateErrorKind.HTTP_ERROR, code.toString())
             val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             parseRelease(body)
         } finally {
@@ -126,7 +150,7 @@ object Updater {
         val json = try {
             JSONObject(body)
         } catch (e: Exception) {
-            throw UpdateException("Unerwartete Antwort von GitHub")
+            throw UpdateException(UpdateErrorKind.UNEXPECTED_RESPONSE)
         }
         val tag = json.optString("tag_name", "").ifBlank { json.optString("name", "") }
         val assets = json.optJSONArray("assets")
@@ -136,9 +160,9 @@ object Updater {
             chosen = list.firstOrNull { it.optString("name").equals(APK_ASSET_NAME, ignoreCase = true) }
                 ?: list.firstOrNull { it.optString("name").endsWith(".apk", ignoreCase = true) }
         }
-        if (chosen == null) throw UpdateException("Release enthält kein APK")
+        if (chosen == null) throw UpdateException(UpdateErrorKind.NO_APK)
         val apkUrl = chosen.optString("browser_download_url", "")
-        if (apkUrl.isBlank()) throw UpdateException("Release enthält kein APK")
+        if (apkUrl.isBlank()) throw UpdateException(UpdateErrorKind.NO_APK)
         return ReleaseInfo(
             tag = tag.ifBlank { "v?" },
             version = normalizeVersion(tag),
@@ -162,15 +186,15 @@ object Updater {
         val conn = try {
             openConnection(release.apkUrl, "application/octet-stream")
         } catch (e: IOException) {
-            throw UpdateException(networkMessage(e))
+            throw networkException(e)
         }
         try {
             val code = try {
                 conn.responseCode
             } catch (e: IOException) {
-                throw UpdateException(networkMessage(e))
+                throw networkException(e)
             }
-            if (code !in 200..299) throw UpdateException("Download fehlgeschlagen (HTTP $code)")
+            if (code !in 200..299) throw UpdateException(UpdateErrorKind.DOWNLOAD_HTTP, code.toString())
             val total = conn.contentLengthLong.takeIf { it > 0 } ?: release.size.takeIf { it > 0 }
             var lastPercent = -101
             try {
@@ -198,7 +222,7 @@ object Updater {
                 }
             } catch (e: IOException) {
                 dest.delete()
-                throw UpdateException("Download abgebrochen: ${networkMessage(e)}")
+                throw networkException(e, UpdateErrorKind.DOWNLOAD_ABORTED)
             }
         } finally {
             conn.disconnect()
@@ -211,7 +235,7 @@ object Updater {
         }
         if (!looksLikeApk) {
             dest.delete()
-            throw UpdateException("Download ist keine gültige APK")
+            throw UpdateException(UpdateErrorKind.INVALID_APK)
         }
         withContext(Dispatchers.Main.immediate) { onProgress(1f) }
         dest
@@ -222,7 +246,7 @@ object Updater {
      * install unknown apps, the matching settings screen is opened and NeedsPermission is returned.
      */
     fun installApk(context: Context, file: File): InstallResult {
-        if (!file.exists()) return InstallResult.Failed("Update-Datei fehlt – bitte erneut laden")
+        if (!file.exists()) return InstallResult.Failed(UpdateErrorKind.FILE_MISSING)
         if (!context.packageManager.canRequestPackageInstalls()) {
             return try {
                 val intent = Intent(
@@ -232,9 +256,9 @@ object Updater {
                 context.startActivity(intent)
                 InstallResult.NeedsPermission
             } catch (e: ActivityNotFoundException) {
-                InstallResult.Failed("Unbekannte Quellen nicht erlaubt – Einstellungen nicht gefunden")
+                InstallResult.Failed(UpdateErrorKind.SETTINGS_MISSING)
             } catch (e: SecurityException) {
-                InstallResult.Failed("Unbekannte Quellen nicht erlaubt")
+                InstallResult.Failed(UpdateErrorKind.SETTINGS_FORBIDDEN)
             }
         }
         return launchInstaller(context, file)
@@ -251,18 +275,23 @@ object Updater {
             context.startActivity(intent)
             InstallResult.Launched
         } catch (e: IllegalArgumentException) {
-            InstallResult.Failed("Update-Datei konnte nicht freigegeben werden")
+            InstallResult.Failed(UpdateErrorKind.URI_FAILED)
         } catch (e: ActivityNotFoundException) {
-            InstallResult.Failed("Kein Installer auf der Uhr gefunden")
+            InstallResult.Failed(UpdateErrorKind.NO_INSTALLER)
         } catch (e: SecurityException) {
-            InstallResult.Failed("Installation nicht erlaubt")
+            InstallResult.Failed(UpdateErrorKind.INSTALL_FORBIDDEN)
         }
     }
 
-    private fun networkMessage(e: Exception): String = when (e) {
-        is UnknownHostException -> "Keine Internetverbindung (DNS)"
-        is SocketTimeoutException -> "Zeitüberschreitung – Verbindung prüfen"
-        is ConnectException -> "Keine Verbindung zu GitHub"
-        else -> "Netzwerkfehler: ${e.javaClass.simpleName}"
+    /**
+     * Maps a network exception to a localized-on-display error. [fallback] is used for I/O failures
+     * where a plain "aborted" code says more than the exception class.
+     */
+    private fun networkException(e: Exception, fallback: UpdateErrorKind? = null): UpdateException = when (e) {
+        is UnknownHostException -> UpdateException(UpdateErrorKind.NET_DNS)
+        is SocketTimeoutException -> UpdateException(UpdateErrorKind.NET_TIMEOUT)
+        is ConnectException -> UpdateException(UpdateErrorKind.NET_CONNECT)
+        else -> if (fallback != null) UpdateException(fallback, e.javaClass.simpleName)
+        else UpdateException(UpdateErrorKind.NET_OTHER, e.javaClass.simpleName)
     }
 }

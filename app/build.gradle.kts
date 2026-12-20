@@ -19,8 +19,8 @@ android {
         applicationId = "io.github.nopnop9090.offpeakwear"
         minSdk = 30
         targetSdk = 34
-        versionCode = (project.findProperty("versionCodeOverride") as String?)?.toInt() ?: 1
-        versionName = (project.findProperty("versionNameOverride") as String?) ?: "1.0.0"
+        versionCode = (project.findProperty("versionCodeOverride") as String?)?.toInt() ?: 2
+        versionName = (project.findProperty("versionNameOverride") as String?) ?: "1.1.0"
 
         val updateRepo = (project.findProperty("updateRepo") as String?) ?: "nopnop9090/offpeak-wear"
         val updateApiBase = (project.findProperty("updateApiBase") as String?) ?: "https://api.github.com"

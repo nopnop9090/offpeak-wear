@@ -5,9 +5,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
-import java.util.Locale
 
 /**
  * Time logic for the DeepSeek Flash and MiniMax LLM off-peak windows.
@@ -122,11 +119,9 @@ data class Pattern(
 // View timezones
 // ---------------------------------------------------------------------------
 
-enum class TzView(val label: String) {
-    LOCAL("Lokal"),
-    PST("PST"),
-    BEIJING("Beijing"),
-    UTC("UTC");
+/** Timezone selector; display labels live in [Strings]. */
+enum class TzView {
+    LOCAL, PST, BEIJING, UTC;
 
     fun zone(): ZoneId = when (this) {
         LOCAL -> ZoneId.systemDefault()
@@ -134,37 +129,7 @@ enum class TzView(val label: String) {
         BEIJING -> ZoneOffset.ofHours(8)
         UTC -> ZoneOffset.UTC
     }
-
-    /** Short zone label, e.g. "UTC", "UTC+8", "PST", "MEZ"/"MESZ" for local time. */
-    fun shortLabel(now: Instant): String = when (this) {
-        LOCAL -> localZoneName(now)
-        PST -> "PST"
-        BEIJING -> "UTC+8"
-        UTC -> "UTC"
-    }
-
-    fun longLabel(now: Instant): String = when (this) {
-        LOCAL -> "Lokal (${localZoneName(now)})"
-        PST -> "PST (UTC−8)"
-        BEIJING -> "Beijing (UTC+8)"
-        UTC -> "UTC"
-    }
 }
-
-private val ZONE_SHORT_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("zzz", Locale.GERMANY)
-
-/** Short abbreviation of the device timezone, e.g. "MEZ" / "MESZ". */
-fun localZoneName(now: Instant): String = try {
-    ZONE_SHORT_FORMAT.format(now.atZone(ZoneId.systemDefault()))
-} catch (e: Exception) {
-    ZoneId.systemDefault().id
-}
-
-private val WEEKDAYS = arrayOf("So", "Mo", "Di", "Mi", "Do", "Fr", "Sa")
-private val MONTHS = arrayOf("Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez")
-
-/** Weekday short name for a date ("Mo", "Di", …). */
-fun weekdayShort(date: LocalDate): String = WEEKDAYS[date.dayOfWeek.value % 7]
 
 /** UTC instant for a wall-clock hour (hh:00) on a local date in the given zone. */
 fun zonedHourInstant(date: LocalDate, hour: Int, zone: ZoneId): Instant =
@@ -219,35 +184,4 @@ fun fmtCountdown(totalSeconds: Long): String {
     if (d > 0) sb.append(d).append("d ")
     sb.append(pad2(h)).append(':').append(pad2(m)).append(':').append(pad2(s))
     return sb.toString()
-}
-
-/** Event timestamp in the view timezone, e.g. "Mo 09:00 UTC" or "So 17:00 PST". */
-fun fmtViewEvent(t: Instant, view: TzView): String {
-    val z = t.atZone(view.zone())
-    return "${WEEKDAYS[z.dayOfWeek.value % 7]} ${pad2(z.hour)}:${pad2(z.minute)} ${view.shortLabel(t)}"
-}
-
-/** Holiday date range, e.g. "1.–3. Jan 2027" or "25. Sep – 7. Okt 2026". */
-fun fmtHolidayRange(h: Holiday): String {
-    val f = h.from
-    val t = h.to
-    return if (f.year == t.year && f.monthValue == t.monthValue) {
-        if (f.dayOfMonth == t.dayOfMonth) {
-            "${f.dayOfMonth}. ${MONTHS[f.monthValue - 1]} ${f.year}"
-        } else {
-            "${f.dayOfMonth}.–${t.dayOfMonth}. ${MONTHS[f.monthValue - 1]} ${f.year}"
-        }
-    } else {
-        "${f.dayOfMonth}. ${MONTHS[f.monthValue - 1]} – ${t.dayOfMonth}. ${MONTHS[t.monthValue - 1]} ${t.year}"
-    }
-}
-
-/** Relative German label for a holiday: "läuft gerade", "morgen" or "in N Tagen". */
-fun holidayRelativeLabel(h: Holiday, today: LocalDate): String {
-    val days = ChronoUnit.DAYS.between(today, h.from)
-    return when {
-        !today.isBefore(h.from) && !today.isAfter(h.to) -> "läuft gerade"
-        days == 1L -> "morgen"
-        else -> "in $days Tagen"
-    }
 }
