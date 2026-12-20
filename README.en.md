@@ -12,7 +12,7 @@ A small Wear OS app for round smartwatches (developed and tested on the Galaxy W
 |---|---|---|---|---|
 | ![Overview](docs/screenshots/overview.png) | ![DeepSeek](docs/screenshots/deepseek.png) | ![MiniMax](docs/screenshots/minimax.png) | ![Week](docs/screenshots/week.png) | ![Settings](docs/screenshots/settings.png) |
 
-(Screenshots show the German UI; switch to English under Settings → Language.)
+(Screenshots show the German UI from 1.0.0; 1.1.0 adds the language selector under Settings.)
 
 Another color scheme and time zone (Sunset · UTC): ![Overview Sunset/UTC](docs/screenshots/overview-sunset.png)
 
