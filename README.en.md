@@ -10,9 +10,9 @@ A small Wear OS app for round smartwatches (developed and tested on the Galaxy W
 
 | Overview | DeepSeek Flash | MiniMax LLM | Week | Settings |
 |---|---|---|---|---|
-| ![Overview](docs/screenshots/overview.png) | ![DeepSeek](docs/screenshots/deepseek.png) | ![MiniMax](docs/screenshots/minimax.png) | ![Week](docs/screenshots/week.png) | ![Settings](docs/screenshots/settings.png) |
+| ![Overview](docs/screenshots/en-overview.png) | ![DeepSeek](docs/screenshots/en-deepseek.png) | ![MiniMax](docs/screenshots/en-minimax.png) | ![Week](docs/screenshots/en-week.png) | ![Settings](docs/screenshots/en-settings.png) |
 
-(Screenshots show the German UI from 1.0.0; 1.1.0 adds the language selector under Settings.)
+German UI: see the screenshots in [README.md](README.md).
 
 Another color scheme and time zone (Sunset · UTC): ![Overview Sunset/UTC](docs/screenshots/overview-sunset.png)
 
@@ -101,7 +101,9 @@ The app then appears in the watch app menu as **Off-Peak Tracker**.
 
 | Update check (live on the watch) | Installer confirmation |
 |---|---|
-| ![Update check](docs/screenshots/update-check.png) | ![Installer](docs/screenshots/update-installer.png) |
+| ![Update check](docs/screenshots/en-update-check.png) | ![Installer](docs/screenshots/update-installer.png) |
+
+(The installer dialog follows the watch system language – German on the test watch.)
 
 ### Release conventions (for new versions)
 

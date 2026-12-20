@@ -12,7 +12,11 @@ Kleine Wear-OS-App für runde Smartwatches (entwickelt und getestet auf der Gala
 |---|---|---|---|---|
 | ![Übersicht](docs/screenshots/overview.png) | ![DeepSeek](docs/screenshots/deepseek.png) | ![MiniMax](docs/screenshots/minimax.png) | ![Woche](docs/screenshots/week.png) | ![Einstellungen](docs/screenshots/settings.png) |
 
-Die Screenshots zeigen die deutsche Oberfläche (Stand 1.0.0; ab 1.1.0 kommt in den Einstellungen die Sprachauswahl hinzu).
+Englische Oberfläche (Einstellungen → Sprache → English):
+
+| Übersicht | DeepSeek Flash | MiniMax LLM | Woche | Einstellungen |
+|---|---|---|---|---|
+| ![Overview](docs/screenshots/en-overview.png) | ![DeepSeek](docs/screenshots/en-deepseek.png) | ![MiniMax](docs/screenshots/en-minimax.png) | ![Week](docs/screenshots/en-week.png) | ![Settings](docs/screenshots/en-settings.png) |
 
 Anderes Farbschema und Zeitzone (Sunset · UTC): ![Übersicht Sunset/UTC](docs/screenshots/overview-sunset.png)
 
