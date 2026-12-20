@@ -1,12 +1,34 @@
 # Off-Peak Tracker · Wear OS
 
-Kleine Wear-OS-App für runde Smartwatches (entwickelt und getestet auf der Galaxy Watch 8 Classic, Wear OS 6 / API 36), die auf einen Blick zeigt, wann **DeepSeek Flash** und **MiniMax LLM** im Off-Peak-Fenster laufen.
+<a href="https://notbyhumans.fyi"><picture><source media="(prefers-color-scheme: dark)" srcset="https://notbyhumans.fyi/badges/developed-paper.svg"><source media="(prefers-color-scheme: light)" srcset="https://notbyhumans.fyi/badges/developed-ink.svg"><img src="https://notbyhumans.fyi/badges/developed-ink.svg" width="165" height="54" alt="Developed by AI, not by humans"></picture></a>
+
+Kleine Wear-OS-App für runde Smartwatches (entwickelt und getestet auf der Galaxy Watch 8 Classic, Wear OS 6 / API 36), die auf einen Blick zeigt, wann **DeepSeek Flash** und **MiniMax LLM** im Off-Peak-Fenster laufen – mit Sideload-Installation und manuellem In-App-Update.
+
+## Screenshots
 
 | Übersicht | DeepSeek Flash | MiniMax LLM | Woche | Einstellungen |
 |---|---|---|---|---|
 | ![Übersicht](docs/screenshots/overview.png) | ![DeepSeek](docs/screenshots/deepseek.png) | ![MiniMax](docs/screenshots/minimax.png) | ![Woche](docs/screenshots/week.png) | ![Einstellungen](docs/screenshots/settings.png) |
 
 Anderes Farbschema und Zeitzone (Sunset · UTC): ![Übersicht Sunset/UTC](docs/screenshots/overview-sunset.png)
+
+## Kurzanleitung (Sideload)
+
+1. **Uhr vorbereiten:** Einstellungen → Info über die Uhr → Software → Entwickleroptionen → **Drahtloses Debugging** einschalten und **„Mit Gerät koppeln"** öffnen – der Dialog zeigt Code und IP:Port.
+2. **Koppeln & verbinden** (PC mit ADB, gleiches WLAN wie die Uhr):
+   ```bash
+   adb pair <IP>:<PAIRING-PORT> <6-STELLIGER-CODE>
+   adb connect <IP>:<PORT>      # Port aus "Drahtloses Debugging"
+   ```
+3. **Installieren:**
+   ```bash
+   adb install -r offpeak-wear.apk
+   ```
+4. **In-App-Updates erlauben** (einmalig, empfohlen):
+   ```bash
+   adb shell appops set io.github.nopnop9090.offpeakwear REQUEST_INSTALL_PACKAGES allow
+   ```
+5. **Starten:** App-Menü der Uhr → **Off-Peak Tracker** (oder `adb shell am start -n io.github.nopnop9090.offpeakwear/.MainActivity`). Mit Wischgesten nach links/rechts durch die Seiten wechseln; Farbschema, Zeitzone und Update-Check liegen auf der fünften Seite.
 
 ## Features
 
@@ -38,7 +60,7 @@ Chinesische Feiertage (Staatsrat der VR China, in der App fest hinterlegt):
 
 Die Feiertage sind als Liste in `app/src/main/java/io/github/nopnop9090/offpeakwear/OffPeak.kt` (`CN_HOLIDAYS`) hinterlegt; für 2028+ sind noch keine Termine eingetragen (die App verhält sich dann wie an normalen Wochentagen). Die Logik ist 1:1 aus der Web-Version (<https://tpja6vmz08q7v.space.minimax.io>) übernommen und durch Unit-Tests abgedeckt.
 
-## Installation (Sideload per ADB)
+## Sideload: Voraussetzungen & Details
 
 Voraussetzung: ADB auf dem PC, Uhr und PC im selben WLAN, auf der Uhr **Einstellungen → Info über die Uhr → Software → Entwickleroptionen → Drahtloses Debugging** aktiviert.
 
@@ -71,6 +93,10 @@ Die App erscheint danach im App-Menü der Uhr als **Off-Peak Tracker**.
 
   Danach zeigt „Installer öffnen" direkt den System-Installer („Möchtest du diese App aktualisieren?" → „Aktualisieren"). Getestet: In-App-Update von 0.9.0 auf 1.0.0 auf der Galaxy Watch 8 Classic. Ohne diesen Schritt (oder wenn deine Firmware den Schalter in den Einstellungen anbietet) weist die App auf die fehlende Berechtigung hin; notfalls das Release-APK wie oben per `adb install -r` einspielen.
 - Updates funktionieren nur mit gleichem Signaturschlüssel: Die Release-APKs aus diesem Repo sind mit dem Schlüssel des Maintainers signiert. Ein selbst gebautes APK (anderer Schlüssel) kann das offizielle APK nicht aktualisieren – dann vorher deinstallieren.
+
+| Update-Check (live auf der Uhr) | Installer-Bestätigung |
+|---|---|
+| ![Update-Check](docs/screenshots/update-check.png) | ![Installer](docs/screenshots/update-installer.png) |
 
 ### Release-Konventionen (für neue Versionen)
 
