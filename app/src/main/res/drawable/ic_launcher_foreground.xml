@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 24h ring: off-peak green base -->
+    <path
+        android:pathData="M54,26 a28,28 0 1,0 0,56 a28,28 0 1,0 0,-56"
+        android:strokeColor="#2ECC71"
+        android:strokeWidth="8"
+        android:strokeLineCap="round" />
+    <!-- peak windows (red arcs) -->
+    <path
+        android:pathData="M54,26 A28,28 0 0,1 73.8,34.2"
+        android:strokeColor="#FF5C5C"
+        android:strokeWidth="8"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M34.2,73.8 A28,28 0 0,1 26,54"
+        android:strokeColor="#FF5C5C"
+        android:strokeWidth="8"
+        android:strokeLineCap="round" />
+    <!-- now marker -->
+    <path
+        android:fillColor="#E6EDF3"
+        android:pathData="M54,48 a6,6 0 1,0 0,12 a6,6 0 1,0 0,-12" />
+</vector>

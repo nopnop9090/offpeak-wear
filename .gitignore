@@ -1,0 +1,26 @@
+# Gradle / build
+.gradle/
+.kotlin/
+build/
+app/build/
+*.apk
+*.aab
+
+# Local machine configuration
+local.properties
+
+# Signing material – never commit
+keystore.properties
+keystore/
+*.jks
+*.keystore
+
+# IDE
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Local working artifacts (test builds, screenshots, update test server)
+artifacts/
